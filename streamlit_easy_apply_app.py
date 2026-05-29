@@ -207,6 +207,7 @@ TITLE_EXCLUDE_KEYWORDS_DEFAULT = [
     "security",
     "civil",
     "sales",
+    "Lead",
 ]
 
 DESCRIPTION_EXCLUDE_KEYWORDS_DEFAULT = []
