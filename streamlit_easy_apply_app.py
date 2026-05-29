@@ -237,6 +237,38 @@ EXCLUDE_VISA_KEYWORDS_DEFAULT = [
     "work authorization: only us citizens or green card holders",
 ]
 
+HARD_REJECT_VISA_KEYWORDS = [
+    "no opt",
+    "opt not accepted",
+    "no cpt",
+    "cpt not accepted",
+    "no stem opt",
+    "stem opt not accepted",
+    "f1 not accepted",
+    "f-1 not accepted",
+    "must be us citizen",
+    "us citizen only",
+    "green card only",
+    "citizens only",
+    "no visa holders",
+]
+
+POSITIVE_OPT_KEYWORDS = [
+    "opt accepted",
+    "stem opt accepted",
+    "cpt accepted",
+    "f1 accepted",
+    "f-1 accepted",
+    "opt candidates welcome",
+    "stem opt welcome",
+]
+
+SOFT_SPONSORSHIP_REJECTS = [
+    "no sponsorship",
+    "sponsorship unavailable",
+    "will not sponsor",
+]
+
 EXCLUDE_CLEARANCE_KEYWORDS_DEFAULT = [
     "security clearance",
     "secret clearance",
@@ -408,17 +440,35 @@ def classify_sponsorship(
 ) -> tuple[str, str]:
     t = norm(text)
 
-    positive = contains_any_raw(t, allow_keywords)
-    if positive:
-        return "ELIGIBLE_SIGNAL", f"positive phrase: {positive}"
+    # 1. HARD reject: always reject, even if OPT is also mentioned
+    hard_reject = contains_any_raw(t, HARD_REJECT_VISA_KEYWORDS)
+    if hard_reject:
+        return "REJECTED", f"hard visa restriction: {hard_reject}"
 
+    # 2. Positive OPT/CPT/F1 signal: allow and skip soft sponsorship rejection
+    positive_opt = contains_any_raw(t, POSITIVE_OPT_KEYWORDS)
+    if positive_opt:
+        return "ELIGIBLE_SIGNAL", f"positive OPT/CPT phrase: {positive_opt}"
+
+    # 3. Clearance / citizenship restrictions
+    clearance = contains_any_raw(t, exclude_clearance_keywords)
+    if clearance:
+        return "REJECTED", f"clearance/citizenship restriction: {clearance}"
+
+    # 4. Soft sponsorship reject
+    soft_reject = contains_any_raw(t, SOFT_SPONSORSHIP_REJECTS)
+    if soft_reject:
+        return "REJECTED", f"soft sponsorship restriction: {soft_reject}"
+
+    # 5. Existing generic visa rejection keywords
     bad = contains_any_raw(t, exclude_visa_keywords)
     if bad:
         return "REJECTED", f"visa/sponsorship restriction: {bad}"
 
-    clearance = contains_any_raw(t, exclude_clearance_keywords)
-    if clearance:
-        return "REJECTED", f"clearance/citizenship restriction: {clearance}"
+    # 6. Existing positive sponsorship keywords
+    positive = contains_any_raw(t, allow_keywords)
+    if positive:
+        return "ELIGIBLE_SIGNAL", f"positive phrase: {positive}"
 
     return "UNKNOWN", ""
 
