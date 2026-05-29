@@ -496,7 +496,7 @@ def normalize_job_type(value: Any) -> str:
 
     t = norm(value)
 
-    if not t or t == "nan" or t == "none":
+    if not t or t in {"nan", "none", "null"}:
         return "unknown"
 
     if "full" in t:
