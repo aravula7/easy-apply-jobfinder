@@ -225,8 +225,6 @@ Default exclusions:
 
 * DataAnnotation
 * Indeed
-* Humana
-* TCS
 
 Custom exclusions supported from UI.
 
