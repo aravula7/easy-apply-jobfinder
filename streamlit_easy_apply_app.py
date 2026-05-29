@@ -227,6 +227,14 @@ EXCLUDE_VISA_KEYWORDS_DEFAULT = [
     "must be legally authorized to work in the u.s. without sponsorship",
     "must be legally authorized to work in the united states without sponsorship",
     "now or in the future require sponsorship",
+    "no visa holders",
+    "only us citizens or green card holders",
+    "only u.s. citizens or green card holders",
+    "us citizens or green card holders",
+    "u.s. citizens or green card holders",
+    "no visa holders or sponsorship",
+    "work authorization : only us citizens or green card holders",
+    "work authorization: only us citizens or green card holders",
 ]
 
 EXCLUDE_CLEARANCE_KEYWORDS_DEFAULT = [
