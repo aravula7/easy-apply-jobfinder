@@ -421,9 +421,9 @@ def evaluate_core_match(text: str) -> tuple[bool, str]:
     if "sql" in t and "dbt" in t:
         return True, "SQL + dbt found"
 
-    bi = contains_any_raw(t, CORE_BI_KEYWORDS)
+    bi = contains_any_raw(t, "sql" and CORE_BI_KEYWORDS)
     if bi:
-        return True, f"BI keyword found: {bi}"
+        return True, f"SQL+BI keyword found: {bi}"
 
     return False, "missing core rule: Python OR SQL+dbt OR Power BI/Tableau"
 
