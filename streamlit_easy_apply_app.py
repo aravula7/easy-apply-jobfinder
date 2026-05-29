@@ -490,8 +490,12 @@ def evaluate_core_match(text: str) -> tuple[bool, str]:
 
 
 def normalize_job_type(value: Any) -> str:
+    if value is None or pd.isna(value):
+        return "unknown"
+
     t = norm(value)
-    if not t:
+
+    if not t or t == "nan" or t == "none":
         return "unknown"
 
     if "full" in t:
