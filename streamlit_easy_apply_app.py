@@ -930,6 +930,8 @@ def make_sidebar_config() -> dict[str, Any]:
             allowed_job_types = ["fulltime"]
         elif job_type_choice == "Contract only":
             allowed_job_types = ["contract"]
+        elif job_type_choice == "NA"
+            allowed_job_types = []
         else:
             allowed_job_types = ["fulltime", "contract"]
 
