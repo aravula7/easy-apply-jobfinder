@@ -1,0 +1,1156 @@
+"""
+Streamlit Easy Apply JobFinder
+Sources:
+- LinkedIn via JobSpy
+- Indeed via JobSpy
+
+No browser automation.
+No Glassdoor.
+Outputs filtered CSVs only.
+
+Local run:
+    pip install -r requirements.txt
+    streamlit run streamlit_easy_apply_app.py
+
+Streamlit Community Cloud:
+    Push these files to GitHub:
+        streamlit_easy_apply_app.py
+        requirements.txt
+        logo.svg
+"""
+
+from __future__ import annotations
+
+import base64
+import csv
+import re
+from dataclasses import dataclass, asdict
+from pathlib import Path
+from typing import Any
+
+import pandas as pd
+import streamlit as st
+
+try:
+    from jobspy import scrape_jobs
+except Exception:
+    scrape_jobs = None
+
+
+# -----------------------------
+# Defaults
+# -----------------------------
+
+APP_TITLE = "Easy Apply JobFinder"
+LOGO_PATH = "logo.svg"
+
+DEFAULT_SEARCH_TERMS = [
+    "machine learning engineer",
+    "ai engineer",
+    "ai ml engineer",
+    "genai engineer",
+    "llm engineer",
+    "rag engineer",
+    "applied machine learning engineer",
+    "ml engineer",
+    "data scientist",
+    "data engineer",
+    "analytics engineer",
+    "data analyst",
+    "business intelligence analyst",
+    "python developer",
+    "software engineer",
+]
+
+DEFAULT_SELECTED_SEARCH_TERMS = DEFAULT_SEARCH_TERMS.copy()
+
+DEFAULT_LOCATION = "United States"
+DEFAULT_MAX_AGE_DAYS = 14
+DEFAULT_RESULTS_WANTED = 100
+RAW_BATCH_SIZE = 50
+MAX_RAW_FETCH_LIMIT = 500
+DEFAULT_FETCH_DESCRIPTION = False
+DEFAULT_LINKEDIN_EASY_APPLY = True
+DEFAULT_INDEED_EASY_APPLY = True
+DEFAULT_MIN_STRONG_KEYWORD_HITS = 3
+
+# User requested only these options, no part-time/internship/etc.
+DEFAULT_ALLOWED_JOB_TYPES = ["fulltime", "contract"]
+
+DEFAULT_MAX_EXPERIENCE_YEARS = 5
+DEFAULT_EXCLUDE_UNKNOWN_EXPERIENCE = False
+
+EXCLUDE_COMPANIES_DEFAULT = [
+    "DataAnnotation",
+    "Indeed",
+    "Humana",
+    "TCS",
+]
+
+CORE_BI_KEYWORDS = ["power bi", "powerbi", "tableau"]
+
+STRONG_KEYWORDS_DEFAULT = [
+    "python",
+    "sql",
+    "dbt",
+    "power bi",
+    "powerbi",
+    "tableau",
+    "machine learning",
+    "ml",
+    "ai",
+    "ai/ml",
+    "genai",
+    "generative ai",
+    "llm",
+    "large language model",
+    "rag",
+    "retrieval augmented generation",
+    "langchain",
+    "langgraph",
+    "llamaindex",
+    "prompt engineering",
+    "openai",
+    "anthropic",
+    "bedrock",
+    "hugging face",
+    "transformers",
+    "pytorch",
+    "tensorflow",
+    "scikit-learn",
+    "xgboost",
+    "lightgbm",
+    "bert",
+    "lstm",
+    "prophet",
+    "isolation forest",
+    "optuna",
+    "mlflow",
+    "model serving",
+    "sagemaker",
+    "fastapi",
+    "flask",
+    "django",
+    "pydantic",
+    "rest",
+    "api",
+    "websocket",
+    "oauth",
+    "jwt",
+    "rbac",
+    "pyspark",
+    "spark",
+    "databricks",
+    "delta lake",
+    "airflow",
+    "great expectations",
+    "kafka",
+    "kinesis",
+    "snowflake",
+    "redshift",
+    "bigquery",
+    "postgresql",
+    "postgres",
+    "mongodb",
+    "redis",
+    "looker",
+    "dax",
+    "etl",
+    "elt",
+    "data pipeline",
+    "data warehouse",
+    "analytics engineer",
+    "business intelligence",
+    "aws",
+    "ecs",
+    "lambda",
+    "s3",
+    "rds",
+    "docker",
+    "kubernetes",
+    "terraform",
+    "github actions",
+    "ci/cd",
+    "healthcare",
+    "claims",
+    "hipaa",
+    "phi",
+    "hl7",
+    "fhir",
+    "edi",
+    "x12",
+    "rcm",
+    "cpt",
+    "icd-10",
+]
+
+EXCLUDE_JOB_KEYWORDS_DEFAULT = [
+    "mechanical",
+    "electrical",
+    "civil",
+    "hardware",
+    "silicon",
+    "physical design",
+    "sales",
+    "nurse",
+    "clinical nurse",
+    "director",
+    "vp",
+    "principal",
+    "security",
+    "manager",
+]
+
+TITLE_EXCLUDE_KEYWORDS_DEFAULT = [
+    "platform",
+    "staff",
+]
+
+DESCRIPTION_EXCLUDE_KEYWORDS_DEFAULT = []
+
+EXCLUDE_VISA_KEYWORDS_DEFAULT = [
+    "no sponsorship",
+    "not sponsor",
+    "unable to sponsor",
+    "cannot sponsor",
+    "will not sponsor",
+    "without sponsorship",
+    "sponsorship is not available",
+    "visa sponsorship is not available",
+    "we do not sponsor",
+    "no visa sponsorship",
+    "must be authorized to work in the u.s. without sponsorship",
+    "must be authorized to work in the united states without sponsorship",
+    "must be legally authorized to work in the u.s. without sponsorship",
+    "must be legally authorized to work in the united states without sponsorship",
+    "now or in the future require sponsorship",
+]
+
+EXCLUDE_CLEARANCE_KEYWORDS_DEFAULT = [
+    "security clearance",
+    "secret clearance",
+    "top secret",
+    "ts/sci",
+    "public trust",
+    "dod clearance",
+    "active clearance",
+    "clearance required",
+    "u.s. citizen",
+    "us citizen",
+    "u.s. citizenship required",
+    "us citizenship required",
+    "citizenship required",
+    "green card required",
+    "green card only",
+    "permanent resident only",
+    "usc/gc only",
+    "usc gc only",
+    "citizen/gc only",
+    "citizen or green card",
+]
+
+ALLOW_SPONSORSHIP_KEYWORDS_DEFAULT = [
+    "sponsorship available",
+    "visa sponsorship available",
+    "will sponsor",
+    "h1b sponsorship",
+    "h-1b sponsorship",
+    "opt",
+    "stem opt",
+    "cpt",
+]
+
+EXCLUDED_LOCATION_KEYWORDS_DEFAULT = [
+    "washington, dc",
+    "washington dc",
+    "district of columbia",
+    " d.c.",
+    " dc",
+    "maryland",
+    ", md",
+    " md ",
+    "virginia",
+    ", va",
+    " va ",
+    "arlington, va",
+    "alexandria, va",
+    "mclean, va",
+    "tysons, va",
+    "reston, va",
+    "herndon, va",
+    "fairfax, va",
+    "bethesda, md",
+    "rockville, md",
+    "silver spring, md",
+    "college park, md",
+]
+
+
+@dataclass
+class JobRecord:
+    source: str
+    search_term: str
+    title: str
+    company: str
+    location: str
+    date_posted: str
+    job_url: str
+    description: str
+    is_remote: str = ""
+    job_type: str = ""
+    compensation: str = ""
+    core_match_reason: str = ""
+    strong_keyword_hits: int = 0
+    strong_keywords_found: str = ""
+    sponsorship_status: str = "UNKNOWN"
+    sponsorship_reason: str = ""
+    experience_years_detected: str = ""
+    rejection_reason: str = ""
+
+
+# -----------------------------
+# Logo Helpers
+# -----------------------------
+
+def get_logo_data_uri(path: str = LOGO_PATH) -> str | None:
+    logo = Path(path)
+    if not logo.exists():
+        return None
+
+    suffix = logo.suffix.lower()
+    data = logo.read_bytes()
+
+    if suffix == ".svg":
+        mime = "image/svg+xml"
+    elif suffix == ".png":
+        mime = "image/png"
+    elif suffix in {".jpg", ".jpeg"}:
+        mime = "image/jpeg"
+    else:
+        mime = "image/svg+xml"
+
+    return f"data:{mime};base64,{base64.b64encode(data).decode('utf-8')}"
+
+
+def render_header():
+    logo_uri = get_logo_data_uri()
+    if logo_uri:
+        st.markdown(
+            f"""
+            <div style="display:flex; align-items:center; gap:14px; margin-bottom:8px;">
+                <img src="{logo_uri}" style="height:54px; width:54px; object-fit:contain;" />
+                <div>
+                    <h1 style="margin:0; padding:0;">{APP_TITLE}</h1>
+                    <p style="margin:0; color:#6b7280;">LinkedIn + Indeed through JobSpy. Filtered CSV output only.</p>
+                </div>
+            </div>
+            """,
+            unsafe_allow_html=True,
+        )
+    else:
+        st.title(APP_TITLE)
+        st.caption("LinkedIn + Indeed through JobSpy. Filtered CSV output only.")
+
+
+# -----------------------------
+# Helpers
+# -----------------------------
+
+def clean_text(value: Any) -> str:
+    if value is None:
+        return ""
+    return re.sub(r"\s+", " ", str(value)).strip()
+
+
+def norm(value: Any) -> str:
+    return clean_text(value).lower()
+
+
+def split_lines(text: str) -> list[str]:
+    return [line.strip() for line in text.splitlines() if line.strip()]
+
+
+def normalize_custom_terms(raw: str) -> list[str]:
+    # Supports both newline and comma separated entries.
+    parts = re.split(r"[\n,]+", raw)
+    return [p.strip() for p in parts if p.strip()]
+
+
+def contains_any_raw(text: str, keywords: list[str]) -> str:
+    t = norm(text)
+    for keyword in keywords:
+        if keyword.lower() in t:
+            return keyword
+    return ""
+
+
+def found_keywords(text: str, keywords: list[str]) -> list[str]:
+    t = norm(text)
+    return [keyword for keyword in keywords if keyword.lower() in t]
+
+
+def classify_sponsorship(
+    text: str,
+    allow_keywords: list[str],
+    exclude_visa_keywords: list[str],
+    exclude_clearance_keywords: list[str],
+) -> tuple[str, str]:
+    t = norm(text)
+
+    positive = contains_any_raw(t, allow_keywords)
+    if positive:
+        return "ELIGIBLE_SIGNAL", f"positive phrase: {positive}"
+
+    bad = contains_any_raw(t, exclude_visa_keywords)
+    if bad:
+        return "REJECTED", f"visa/sponsorship restriction: {bad}"
+
+    clearance = contains_any_raw(t, exclude_clearance_keywords)
+    if clearance:
+        return "REJECTED", f"clearance/citizenship restriction: {clearance}"
+
+    return "UNKNOWN", ""
+
+
+def evaluate_core_match(text: str) -> tuple[bool, str]:
+    t = norm(text)
+
+    if "python" in t:
+        return True, "Python found"
+
+    if "sql" in t and "dbt" in t:
+        return True, "SQL + dbt found"
+
+    bi = contains_any_raw(t, CORE_BI_KEYWORDS)
+    if bi:
+        return True, f"BI keyword found: {bi}"
+
+    return False, "missing core rule: Python OR SQL+dbt OR Power BI/Tableau"
+
+
+def normalize_job_type(value: Any) -> str:
+    t = norm(value)
+    if not t:
+        return "unknown"
+
+    if "full" in t:
+        return "fulltime"
+    if "contract" in t:
+        return "contract"
+    if "part" in t:
+        return "parttime"
+    if "intern" in t:
+        return "internship"
+    if "temporary" in t or "temp" in t:
+        return "temporary"
+
+    return t
+
+
+def record_from_row(row: pd.Series, source: str, search_term: str) -> JobRecord:
+    return JobRecord(
+        source=source,
+        search_term=search_term,
+        title=clean_text(row.get("title", "")),
+        company=clean_text(row.get("company", "")),
+        location=clean_text(row.get("location", "")),
+        date_posted=clean_text(row.get("date_posted", "") or row.get("interval", "")),
+        job_url=clean_text(row.get("job_url", "") or row.get("job_url_direct", "")),
+        description=clean_text(row.get("description", "")),
+        is_remote=clean_text(row.get("is_remote", "")),
+        job_type=clean_text(row.get("job_type", "")),
+        compensation=clean_text(row.get("compensation", "")),
+    )
+
+
+def detect_experience_years(text: str) -> list[int]:
+    t = norm(text)
+    years: list[int] = []
+
+    patterns = [
+        r"(\d+)\s*\+\s*years?",
+        r"(\d+)\s*-\s*(\d+)\s*years?",
+        r"(\d+)\s*to\s*(\d+)\s*years?",
+        r"minimum\s+of\s+(\d+)\s+years?",
+        r"minimum\s+(\d+)\s+years?",
+        r"at\s+least\s+(\d+)\s+years?",
+        r"(\d+)\s+years?\s+of\s+experience",
+        r"(\d+)\s+yrs?\s+of\s+experience",
+        r"(\d+)\s*\+\s*yrs?",
+    ]
+
+    for pattern in patterns:
+        for match in re.finditer(pattern, t):
+            for group in match.groups():
+                if group and group.isdigit():
+                    years.append(int(group))
+
+    return years
+
+
+def passes_experience_filter(text: str, max_years: int, exclude_unknown: bool) -> tuple[bool, str]:
+    years = detect_experience_years(text)
+
+    if not years:
+        if exclude_unknown:
+            return False, "experience years unknown"
+        return True, "unknown"
+
+    highest = max(years)
+    if highest > max_years:
+        return False, f"requires {highest}+ years"
+
+    return True, ", ".join(str(y) for y in sorted(set(years)))
+
+
+def is_phd_restricted(description: str) -> tuple[bool, str]:
+    d = norm(description)
+    has_phd = bool(re.search(r"\bph\.?d\.?\b|\bdoctorate\b", d))
+    if not has_phd:
+        return False, ""
+
+    years = detect_experience_years(description)
+    if years and max(years) < 4:
+        return False, "PhD mentioned but experience < 4 years"
+
+    if not years:
+        return True, "PhD mentioned; experience requirement unknown"
+
+    return True, f"PhD mentioned with {max(years)} years requirement"
+
+
+def is_excluded_location(location: str, excluded_location_keywords: list[str]) -> tuple[bool, str]:
+    loc = f" {norm(location)} "
+    for keyword in excluded_location_keywords:
+        k = keyword.lower()
+        if k in loc or k.strip() in loc:
+            return True, f"excluded location: {keyword}"
+    return False, ""
+
+
+def filter_records(
+    records: list[JobRecord],
+    min_strong_keyword_hits: int,
+    allowed_job_types: list[str],
+    strong_keywords: list[str],
+    exclude_companies: list[str],
+    exclude_job_keywords: list[str],
+    title_exclude_keywords: list[str],
+    description_exclude_keywords: list[str],
+    exclude_visa_keywords: list[str],
+    exclude_clearance_keywords: list[str],
+    allow_sponsorship_keywords: list[str],
+    excluded_location_keywords: list[str],
+    max_experience_years: int,
+    exclude_unknown_experience: bool,
+) -> tuple[list[JobRecord], list[JobRecord]]:
+    kept: list[JobRecord] = []
+    rejected: list[JobRecord] = []
+    seen = set()
+
+    # Only fulltime and/or contract are possible in UI.
+    allowed_job_types_norm = {normalize_job_type(x) for x in allowed_job_types}
+
+    for record in records:
+        combined = " ".join([
+            record.title,
+            record.company,
+            record.location,
+            record.description,
+            record.job_type,
+            record.compensation,
+        ])
+
+        key = (norm(record.job_url), norm(record.title), norm(record.company), norm(record.location))
+        if key in seen:
+            record.rejection_reason = "duplicate"
+            rejected.append(record)
+            continue
+        seen.add(key)
+
+        loc_bad, loc_reason = is_excluded_location(record.location, excluded_location_keywords)
+        if loc_bad:
+            record.rejection_reason = loc_reason
+            rejected.append(record)
+            continue
+
+        job_type_norm = normalize_job_type(record.job_type)
+
+        # Important: unknown is allowed because JobSpy often does not return job_type.
+        # But part-time/internship/etc are rejected if detected.
+        # If allowed_job_types_norm is empty, it means "No Preference":
+        # do not filter by job type at all.
+        if allowed_job_types_norm and job_type_norm != "unknown" and job_type_norm not in allowed_job_types_norm:
+            record.rejection_reason = f"excluded job type: {record.job_type}"
+            rejected.append(record)
+            continue
+
+        blocked_company = contains_any_raw(record.company, exclude_companies)
+        if blocked_company:
+            record.rejection_reason = f"excluded company: {blocked_company}"
+            rejected.append(record)
+            continue
+
+        title_bad = contains_any_raw(record.title, title_exclude_keywords)
+        if title_bad:
+            record.rejection_reason = f"title excluded keyword: {title_bad}"
+            rejected.append(record)
+            continue
+
+        bad_role = contains_any_raw(combined, exclude_job_keywords)
+        if bad_role:
+            record.rejection_reason = f"excluded role keyword: {bad_role}"
+            rejected.append(record)
+            continue
+
+        desc_bad = contains_any_raw(record.description, description_exclude_keywords)
+        if desc_bad:
+            record.rejection_reason = f"description excluded keyword: {desc_bad}"
+            rejected.append(record)
+            continue
+
+        phd_bad, phd_reason = is_phd_restricted(record.description)
+        if phd_bad:
+            record.rejection_reason = phd_reason
+            rejected.append(record)
+            continue
+
+        exp_ok, exp_reason = passes_experience_filter(combined, max_experience_years, exclude_unknown_experience)
+        record.experience_years_detected = exp_reason
+        if not exp_ok:
+            record.rejection_reason = exp_reason
+            rejected.append(record)
+            continue
+
+        sponsorship_status, sponsorship_reason = classify_sponsorship(
+            combined,
+            allow_sponsorship_keywords,
+            exclude_visa_keywords,
+            exclude_clearance_keywords,
+        )
+        record.sponsorship_status = sponsorship_status
+        record.sponsorship_reason = sponsorship_reason
+
+        if sponsorship_status == "REJECTED":
+            record.rejection_reason = sponsorship_reason
+            rejected.append(record)
+            continue
+
+        core_ok, core_reason = evaluate_core_match(combined)
+        record.core_match_reason = core_reason
+        if not core_ok:
+            record.rejection_reason = core_reason
+            rejected.append(record)
+            continue
+
+        strong_found = found_keywords(combined, strong_keywords)
+        record.strong_keyword_hits = len(strong_found)
+        record.strong_keywords_found = ", ".join(strong_found[:30])
+
+        if record.strong_keyword_hits < min_strong_keyword_hits:
+            record.rejection_reason = f"strong keyword hits too low: {record.strong_keyword_hits}"
+            rejected.append(record)
+            continue
+
+        kept.append(record)
+
+    return kept, rejected
+
+
+def records_to_df(records: list[JobRecord]) -> pd.DataFrame:
+    df = pd.DataFrame([asdict(r) for r in records])
+
+    preferred_cols = [
+        "source",
+        "search_term",
+        "title",
+        "company",
+        "location",
+        "date_posted",
+        "job_type",
+        "experience_years_detected",
+        "job_url",
+        "core_match_reason",
+        "strong_keyword_hits",
+        "strong_keywords_found",
+        "sponsorship_status",
+        "sponsorship_reason",
+        "is_remote",
+        "compensation",
+        "rejection_reason",
+        "description",
+    ]
+
+    if not df.empty:
+        df = df[[c for c in preferred_cols if c in df.columns]]
+
+    return df
+
+
+
+def scrape_source(
+    source: str,
+    search_terms: list[str],
+    location: str,
+    results_wanted: int,
+    easy_apply: bool,
+    fetch_description: bool,
+    min_strong_keyword_hits: int,
+    allowed_job_types: list[str],
+    strong_keywords: list[str],
+    exclude_companies: list[str],
+    exclude_job_keywords: list[str],
+    title_exclude_keywords: list[str],
+    description_exclude_keywords: list[str],
+    exclude_visa_keywords: list[str],
+    exclude_clearance_keywords: list[str],
+    allow_sponsorship_keywords: list[str],
+    excluded_location_keywords: list[str],
+    max_experience_years: int,
+    exclude_unknown_experience: bool,
+) -> tuple[list[JobRecord], list[JobRecord], int]:
+    """
+    New behavior:
+    RESULTS_WANTED means filtered jobs wanted, not raw jobs wanted.
+
+    We keep fetching more raw jobs until:
+    - filtered jobs >= results_wanted
+    OR
+    - max raw fetch limit reached
+    """
+
+    if scrape_jobs is None:
+        raise RuntimeError("python-jobspy is not installed. Add python-jobspy to requirements.txt.")
+
+    all_raw_records: list[JobRecord] = []
+    all_kept: list[JobRecord] = []
+    all_rejected: list[JobRecord] = []
+
+    progress = st.progress(0)
+    status = st.empty()
+
+    total_terms = len(search_terms)
+
+    raw_fetch_total = 0
+
+    for term_index, term in enumerate(search_terms, start=1):
+
+        fetched_for_term = 0
+
+        while True:
+
+            if len(all_kept) >= results_wanted:
+                break
+
+            if raw_fetch_total >= MAX_RAW_FETCH_LIMIT:
+                break
+
+            remaining_needed = results_wanted - len(all_kept)
+
+            current_batch_size = min(
+                RAW_BATCH_SIZE,
+                MAX_RAW_FETCH_LIMIT - raw_fetch_total,
+                max(remaining_needed * 2, RAW_BATCH_SIZE),
+            )
+
+            status.write(
+                f"Searching {source.title()}: `{term}` | "
+                f"Filtered={len(all_kept)}/{results_wanted} | "
+                f"Raw fetched={raw_fetch_total}"
+            )
+
+            params: dict[str, Any] = {
+                "site_name": [source],
+                "search_term": term,
+                "location": location,
+                "results_wanted": current_batch_size,
+                "verbose": 1,
+            }
+
+            if easy_apply:
+                params["easy_apply"] = True
+
+            if source == "linkedin" and fetch_description:
+                params["linkedin_fetch_description"] = True
+
+            if source == "indeed":
+                params["country_indeed"] = "USA"
+
+            try:
+                df = scrape_jobs(**params)
+            except Exception as exc:
+                st.warning(f"{source.title()} failed for '{term}': {exc}")
+                df = pd.DataFrame()
+
+            if df is None or df.empty:
+                break
+
+            batch_records: list[JobRecord] = []
+
+            for _, row in df.iterrows():
+                record = record_from_row(row, source, term)
+                batch_records.append(record)
+
+            raw_fetch_total += len(batch_records)
+            fetched_for_term += len(batch_records)
+
+            all_raw_records.extend(batch_records)
+
+            kept, rejected = filter_records(
+                records=batch_records,
+                min_strong_keyword_hits=min_strong_keyword_hits,
+                allowed_job_types=allowed_job_types,
+                strong_keywords=strong_keywords,
+                exclude_companies=exclude_companies,
+                exclude_job_keywords=exclude_job_keywords,
+                title_exclude_keywords=title_exclude_keywords,
+                description_exclude_keywords=description_exclude_keywords,
+                exclude_visa_keywords=exclude_visa_keywords,
+                exclude_clearance_keywords=exclude_clearance_keywords,
+                allow_sponsorship_keywords=allow_sponsorship_keywords,
+                excluded_location_keywords=excluded_location_keywords,
+                max_experience_years=max_experience_years,
+                exclude_unknown_experience=exclude_unknown_experience,
+            )
+
+            # Deduplicate globally
+            existing_keys = {
+                (norm(x.job_url), norm(x.title), norm(x.company), norm(x.location))
+                for x in all_kept
+            }
+
+            for k in kept:
+                key = (norm(k.job_url), norm(k.title), norm(k.company), norm(k.location))
+                if key not in existing_keys:
+                    all_kept.append(k)
+                    existing_keys.add(key)
+
+            all_rejected.extend(rejected)
+
+            progress.progress(min(len(all_kept) / max(results_wanted, 1), 1.0))
+
+            # If source returns fewer than requested batch size, likely exhausted.
+            if len(df) < current_batch_size:
+                break
+
+        progress.progress(term_index / total_terms)
+
+        if len(all_kept) >= results_wanted:
+            break
+
+    status.write(
+        f"{source.title()} completed | "
+        f"Filtered={len(all_kept)} | "
+        f"Raw fetched={raw_fetch_total}"
+    )
+
+    return all_kept[:results_wanted], all_rejected, raw_fetch_total
+
+
+def make_sidebar_config() -> dict[str, Any]:
+    with st.sidebar:
+        st.header("Global Filters")
+
+        custom_terms_raw = st.text_area(
+            "Add custom search terms, one per line or comma-separated",
+            value="",
+            height=100,
+            key="global_custom_terms",
+        )
+        custom_terms = normalize_custom_terms(custom_terms_raw)
+
+        # Fix: custom terms are added to options AND selected by default.
+        search_options = list(dict.fromkeys(DEFAULT_SEARCH_TERMS + custom_terms))
+        default_selected = list(dict.fromkeys(DEFAULT_SELECTED_SEARCH_TERMS + custom_terms))
+
+        search_terms = st.multiselect(
+            "SEARCH_TERMS",
+            options=search_options,
+            default=default_selected,
+            help="All default terms are selected. Custom terms appear here automatically after you type them above.",
+            key="global_search_terms",
+        )
+
+        location = st.text_input("Location", value=DEFAULT_LOCATION, key="global_location")
+
+        results_wanted = st.number_input(
+            "RESULTS_WANTED",
+            min_value=1,
+            max_value=100,
+            value=DEFAULT_RESULTS_WANTED,
+            step=5,
+            key="global_results_wanted",
+        )
+
+        max_age_days = st.number_input(
+            "MAX_AGE_DAYS",
+            min_value=1,
+            max_value=30,
+            value=DEFAULT_MAX_AGE_DAYS,
+            step=1,
+            help="Kept for configuration. JobSpy Easy Apply may not combine consistently with age filtering.",
+            key="global_max_age_days",
+        )
+
+        remote_search_only = st.selectbox(
+            "REMOTE_SEARCH_ONLY",
+            options=[False, True],
+            index=0,
+            key="global_remote_search_only",
+        )
+
+        linkedin_easy_apply = st.selectbox(
+            "LinkedIn easy_apply",
+            options=[True, False],
+            index=0,
+            key="global_linkedin_easy_apply",
+        )
+
+        indeed_easy_apply = st.selectbox(
+            "Indeed easy_apply",
+            options=[True, False],
+            index=0,
+            key="global_indeed_easy_apply",
+        )
+
+        fetch_description = st.selectbox(
+            "FETCH_DESCRIPTION",
+            options=[False, True],
+            index=0,
+            help="Currently used for LinkedIn only. Slower but improves visa/clearance/experience filtering.",
+            key="global_fetch_description",
+        )
+
+        job_type_choice = st.radio(
+            "Allowed job type",
+            options=["Both Full-time and Contract", "Full-time only", "Contract only", "No Preference"],
+            index=0,
+            key="global_job_type_choice",
+        )
+
+        if job_type_choice == "Full-time only":
+            allowed_job_types = ["fulltime"]
+        elif job_type_choice == "Contract only":
+            allowed_job_types = ["contract"]
+        elif job_type_choice == "No Preference":
+            # Empty list means do not filter by job type at all.
+            allowed_job_types = []
+        else:
+            allowed_job_types = ["fulltime", "contract"]
+
+        min_strong_keyword_hits = st.number_input(
+            "MIN_STRONG_KEYWORD_HITS",
+            min_value=1,
+            max_value=20,
+            value=DEFAULT_MIN_STRONG_KEYWORD_HITS,
+            step=1,
+            key="global_min_strong_keyword_hits",
+        )
+
+        max_experience_years = st.number_input(
+            "Maximum required experience years",
+            min_value=0,
+            max_value=20,
+            value=DEFAULT_MAX_EXPERIENCE_YEARS,
+            step=1,
+            help="Rejects jobs when detected required years are greater than this.",
+            key="global_max_experience_years",
+        )
+
+        exclude_unknown_experience = st.selectbox(
+            "Reject jobs when experience years are unknown?",
+            options=[False, True],
+            index=0,
+            key="global_exclude_unknown_experience",
+        )
+
+    with st.expander("Advanced keyword filters", expanded=False):
+        strong_keywords_text = st.text_area(
+            "Strong keywords, one per line",
+            value="\n".join(STRONG_KEYWORDS_DEFAULT),
+            height=220,
+            key="global_strong_keywords",
+        )
+        exclude_companies_text = st.text_area(
+            "Exclude companies, one per line",
+            value="\n".join(EXCLUDE_COMPANIES_DEFAULT),
+            height=120,
+            key="global_exclude_companies",
+        )
+        exclude_job_keywords_text = st.text_area(
+            "Exclude job keywords, one per line",
+            value="\n".join(EXCLUDE_JOB_KEYWORDS_DEFAULT),
+            height=160,
+            key="global_exclude_job_keywords",
+        )
+        title_exclude_keywords_text = st.text_area(
+            "Title-only exclude keywords, one per line",
+            value="\n".join(TITLE_EXCLUDE_KEYWORDS_DEFAULT),
+            height=100,
+            key="global_title_exclude_keywords",
+        )
+        description_exclude_keywords_text = st.text_area(
+            "Description-only exclude keywords, one per line",
+            value="\n".join(DESCRIPTION_EXCLUDE_KEYWORDS_DEFAULT),
+            height=100,
+            key="global_description_exclude_keywords",
+        )
+        excluded_location_keywords_text = st.text_area(
+            "Excluded location keywords, one per line",
+            value="\n".join(EXCLUDED_LOCATION_KEYWORDS_DEFAULT),
+            height=160,
+            key="global_excluded_locations",
+        )
+        exclude_visa_text = st.text_area(
+            "Exclude visa/sponsorship phrases, one per line",
+            value="\n".join(EXCLUDE_VISA_KEYWORDS_DEFAULT),
+            height=160,
+            key="global_exclude_visa",
+        )
+        exclude_clearance_text = st.text_area(
+            "Exclude clearance/citizenship phrases, one per line",
+            value="\n".join(EXCLUDE_CLEARANCE_KEYWORDS_DEFAULT),
+            height=160,
+            key="global_exclude_clearance",
+        )
+        allow_sponsorship_text = st.text_area(
+            "Positive sponsorship phrases, one per line",
+            value="\n".join(ALLOW_SPONSORSHIP_KEYWORDS_DEFAULT),
+            height=120,
+            key="global_allow_sponsorship",
+        )
+
+    return {
+        "search_terms": search_terms,
+        "location": location,
+        "results_wanted": int(results_wanted),
+        "max_age_days": int(max_age_days),
+        "remote_search_only": bool(remote_search_only),
+        "linkedin_easy_apply": bool(linkedin_easy_apply),
+        "indeed_easy_apply": bool(indeed_easy_apply),
+        "fetch_description": bool(fetch_description),
+        "allowed_job_types": allowed_job_types,
+        "min_strong_keyword_hits": int(min_strong_keyword_hits),
+        "max_experience_years": int(max_experience_years),
+        "exclude_unknown_experience": bool(exclude_unknown_experience),
+        "strong_keywords": split_lines(strong_keywords_text),
+        "exclude_companies": split_lines(exclude_companies_text),
+        "exclude_job_keywords": split_lines(exclude_job_keywords_text),
+        "title_exclude_keywords": split_lines(title_exclude_keywords_text),
+        "description_exclude_keywords": split_lines(description_exclude_keywords_text),
+        "excluded_location_keywords": split_lines(excluded_location_keywords_text),
+        "exclude_visa_keywords": split_lines(exclude_visa_text),
+        "exclude_clearance_keywords": split_lines(exclude_clearance_text),
+        "allow_sponsorship_keywords": split_lines(allow_sponsorship_text),
+    }
+
+
+def run_source_tab(source: str, config: dict[str, Any]):
+    source_title = source.title()
+    st.subheader(f"{source_title} Easy Apply Filtered Jobs")
+
+    st.markdown(
+        """
+        **Match strategy**
+
+        Keep job if:
+
+        1. Job type is **Full-time only**, **Contract only**, or **both**, or **No Preference**, based on your global selection.
+        2. Has **Python** OR has **SQL + dbt** OR has **Power BI/Tableau**.
+        3. Has at least the selected number of strong keyword hits.
+        4. Required experience detected is **5 years or less** by default.
+        5. Does not contain visa, clearance, US-citizen-only, GC-only, excluded location, or excluded role phrases.
+        """
+    )
+
+    if config["remote_search_only"]:
+        st.info("REMOTE_SEARCH_ONLY=True selected. For JobSpy, use location='Remote' or keep 'United States' depending on testing.")
+
+    if not config["search_terms"]:
+        st.error("Please select or add at least one search term.")
+        return
+
+    st.write("Final search terms:", config["search_terms"])
+
+    easy_apply = config["linkedin_easy_apply"] if source == "linkedin" else config["indeed_easy_apply"]
+
+    if st.button(f"Run {source_title} Search", type="primary", key=f"{source}_run_button_v4"):
+        kept, rejected, raw_fetch_total = scrape_source(
+            source=source,
+            search_terms=config["search_terms"],
+            location=config["location"],
+            results_wanted=config["results_wanted"],
+            easy_apply=easy_apply,
+            fetch_description=config["fetch_description"],
+            min_strong_keyword_hits=config["min_strong_keyword_hits"],
+            allowed_job_types=config["allowed_job_types"],
+            strong_keywords=config["strong_keywords"],
+            exclude_companies=config["exclude_companies"],
+            exclude_job_keywords=config["exclude_job_keywords"],
+            title_exclude_keywords=config["title_exclude_keywords"],
+            description_exclude_keywords=config["description_exclude_keywords"],
+            exclude_visa_keywords=config["exclude_visa_keywords"],
+            exclude_clearance_keywords=config["exclude_clearance_keywords"],
+            allow_sponsorship_keywords=config["allow_sponsorship_keywords"],
+            excluded_location_keywords=config["excluded_location_keywords"],
+            max_experience_years=config["max_experience_years"],
+            exclude_unknown_experience=config["exclude_unknown_experience"],
+        )
+
+        filtered_df = records_to_df(kept)
+        rejected_df = records_to_df(rejected)
+
+        st.success(f"{source_title}: {len(filtered_df)} filtered jobs found. Raw jobs fetched: {raw_fetch_total}. Rejected: {len(rejected_df)}")
+
+        if not filtered_df.empty:
+            st.dataframe(filtered_df.drop(columns=["description"], errors="ignore"), use_container_width=True)
+
+            csv_bytes = filtered_df.to_csv(index=False, quoting=csv.QUOTE_NONNUMERIC).encode("utf-8")
+            st.download_button(
+                label=f"Download {source_title} Filtered CSV",
+                data=csv_bytes,
+                file_name=f"{source}_easy_apply_filtered.csv",
+                mime="text/csv",
+                key=f"{source}_download_filtered_v4",
+            )
+        else:
+            st.warning("No filtered jobs found. Try reducing MIN_STRONG_KEYWORD_HITS, raising max experience years, or enabling FETCH_DESCRIPTION.")
+
+        with st.expander("Rejected debug preview"):
+            if not rejected_df.empty:
+                st.dataframe(rejected_df.drop(columns=["description"], errors="ignore"), use_container_width=True)
+                rejected_csv = rejected_df.to_csv(index=False, quoting=csv.QUOTE_NONNUMERIC).encode("utf-8")
+                st.download_button(
+                    label=f"Download {source_title} Rejected Debug CSV",
+                    data=rejected_csv,
+                    file_name=f"{source}_rejected_debug.csv",
+                    mime="text/csv",
+                    key=f"{source}_download_rejected_v4",
+                )
+
+
+def main():
+    # Streamlit page_icon support for SVG varies by environment.
+    # If it does not render, the header logo still works.
+    page_icon = LOGO_PATH if Path(LOGO_PATH).exists() else "💼"
+    st.set_page_config(page_title=APP_TITLE, page_icon=page_icon, layout="wide")
+
+    render_header()
+
+    if scrape_jobs is None:
+        st.error("python-jobspy is not installed. Install dependencies from requirements.txt.")
+        st.stop()
+
+    config = make_sidebar_config()
+
+    tab_linkedin, tab_indeed = st.tabs(["LinkedIn", "Indeed"])
+
+    with tab_linkedin:
+        run_source_tab("linkedin", config)
+
+    with tab_indeed:
+        run_source_tab("indeed", config)
+
+
+if __name__ == "__main__":
+    main()
