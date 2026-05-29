@@ -921,7 +921,7 @@ def make_sidebar_config() -> dict[str, Any]:
 
         job_type_choice = st.radio(
             "Allowed job type",
-            options=["Both Full-time and Contract", "Full-time only", "Contract only"],
+            options=["Both Full-time and Contract", "Full-time only", "Contract only", "NA"],
             index=0,
             key="global_job_type_choice",
         )
@@ -1052,7 +1052,7 @@ def run_source_tab(source: str, config: dict[str, Any]):
 
         Keep job if:
 
-        1. Job type is **Full-time only**, **Contract only**, or **both**, based on your global selection.
+        1. Job type is **Full-time only**, **Contract only**, or **both** or **NA**, based on your global selection.
         2. Has **Python** OR has **SQL + dbt** OR has **Power BI/Tableau**.
         3. Has at least the selected number of strong keyword hits.
         4. Required experience detected is **5 years or less** by default.
