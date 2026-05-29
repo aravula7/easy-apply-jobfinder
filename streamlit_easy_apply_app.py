@@ -190,23 +190,23 @@ STRONG_KEYWORDS_DEFAULT = [
 EXCLUDE_JOB_KEYWORDS_DEFAULT = [
     "mechanical",
     "electrical",
-    "civil",
     "hardware",
     "silicon",
     "physical design",
-    "sales",
     "nurse",
     "clinical nurse",
-    "director",
-    "vp",
-    "principal",
-    "security",
-    "manager",
 ]
 
 TITLE_EXCLUDE_KEYWORDS_DEFAULT = [
     "platform",
     "staff",
+    "principal",
+    "director",
+    "vp",
+    "manager",
+    "security",
+    "civil",
+    "sales",
 ]
 
 DESCRIPTION_EXCLUDE_KEYWORDS_DEFAULT = []
