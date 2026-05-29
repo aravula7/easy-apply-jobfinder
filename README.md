@@ -1,4 +1,4 @@
-# Easy Apply Job Finder
+# Easy Apply JobFinder
 
 A Streamlit-based job search dashboard that fetches and filters **Easy Apply** jobs from:
 
@@ -7,12 +7,12 @@ A Streamlit-based job search dashboard that fetches and filters **Easy Apply** j
 
 using `python-jobspy`.
 
-The app is optimized for:
+The application is optimized for:
 
 * F1 STEM OPT candidates
 * AI/ML/Data/Python roles
-* Remote or U.S.-based jobs
-* Visa-friendly opportunities
+* Remote and U.S.-based opportunities
+* Visa-friendly jobs
 * Fast filtering of irrelevant postings
 
 ---
@@ -21,40 +21,89 @@ The app is optimized for:
 
 ## Supported Sources
 
-* LinkedIn Easy Apply
-* Indeed Easy Apply
+### LinkedIn
+
+* Easy Apply filtering
+* Public job-page enrichment
+* Remote/U.S. job support
+
+### Indeed
+
+* Easy Apply filtering
+* Structured job extraction
+* Fast scraping
 
 ---
 
-# Smart Filtering System
+# Smart Filtering Engine
 
-The application automatically filters jobs based on:
+The app uses a layered filtering strategy.
 
-## Core Match Logic
+A job is kept only if:
 
-A job is kept if it contains:
+```text
+(
+    Python exists
+    OR SQL + dbt exists
+    OR Power BI / Tableau exists
+)
+AND
+Strong keyword threshold passes
+AND
+Visa rejection keywords do NOT exist
+AND
+Clearance/citizenship restrictions do NOT exist
+```
+
+---
+
+# Core Skill Matching
+
+## Required Core Logic
+
+A job must contain at least one of:
 
 * Python
 
 OR
 
-* SQL + dbt
+* SQL + dbt together
 
 OR
 
-* Power BI / Tableau
+* Power BI
+* Tableau
 
-AND
+---
 
-* At least N strong keyword matches
+# Strong Keyword Matching
 
-AND
+Additional strong keywords improve relevance.
 
-* No sponsorship rejection phrases
+Examples:
 
-AND
-
-* No citizenship / clearance restrictions
+* Java
+* Spring Boot
+* AWS
+* Kafka
+* Airflow
+* Snowflake
+* Databricks
+* Spark
+* PySpark
+* Machine Learning
+* AI
+* NLP
+* LLM
+* Generative AI
+* Data Engineering
+* ETL
+* REST API
+* Microservices
+* Docker
+* Kubernetes
+* MongoDB
+* PostgreSQL
 
 ---
 
@@ -63,54 +112,79 @@ AND
 Automatically rejects jobs containing phrases such as:
 
 * No sponsorship
+* Sponsorship unavailable
 * Must be authorized without sponsorship
 * US Citizen only
 * Green Card only
+* No OPT/CPT
+* H1B transfer only
+* EAD not accepted
 * Security clearance required
 * TS/SCI
 * Public Trust
-* Clearance required
 
-Positive signals are also detected:
+Positive sponsorship signals are also detected:
 
 * H1B sponsorship
 * OPT
 * STEM OPT
 * CPT
-* Sponsorship available
+* Visa sponsorship available
 
 ---
 
 # Experience Filtering
 
-Supports automatic experience detection from job descriptions.
+Automatically extracts years of experience from descriptions.
 
 Examples detected:
 
-* 3+ years
-* 5 years of experience
+* 5+ years
 * minimum 4 years
 * 2-4 years
+* 3 years experience
 
 Default behavior:
 
 * Reject jobs requiring more than 5 years experience
 
+Special handling:
+
+* If a posting says:
+
+  * "Masters or PhD"
+  * AND required experience is under 5 years
+  * Then the job is allowed
+
 ---
 
 # Job Type Filtering
 
-Supports:
+Supported options:
 
+* Full-time or Contract
 * Full-time only
 * Contract only
-* Both Full-time and Contract
+* No Preference
 
-Automatically excludes:
+## Important
+
+### Full-time or Contract
+
+Keeps:
+
+* Full-time jobs
+* Contract jobs
+
+Rejects:
 
 * Internship
 * Part-time
 * Temporary roles
+
+### No Preference
+
+Disables job-type filtering completely.
 
 ---
 
@@ -122,52 +196,96 @@ Automatically excludes jobs from:
 * Maryland (MD)
 * Virginia (VA)
 
-Useful for avoiding clearance-heavy government contracting jobs.
+Useful for avoiding:
+
+* clearance-heavy jobs
+* federal contracting roles
 
 ---
 
-# Additional Filtering
+# Excluded Keywords
 
-Excludes:
+Automatically rejects jobs containing keywords such as:
 
-* Principal roles
-* Staff roles
-* Platform roles
-* Security-heavy jobs
-* Mechanical/Electrical/Civil roles
-* Healthcare roles if unwanted
-* Specific companies
+* Principal
+* Staff
+* Security
+* Platform
+
+Description-level exclusions:
+
+* PhD-heavy roles
+* Clearance-heavy roles
+
+---
+
+# Excluded Companies
+
+Default exclusions:
+
+* DataAnnotation
+* Indeed
+* Humana
+* TCS
+
+Custom exclusions supported from UI.
+
+---
+
+# LinkedIn Description Enrichment
+
+LinkedIn often returns incomplete descriptions through JobSpy.
+
+This application automatically fixes that issue.
+
+## How It Works
+
+If LinkedIn returns:
+
+```text
+Description = EMPTY
+```
+
+the app:
+
+1. Opens the public LinkedIn job URL
+2. Reads the visible job-page text
+3. Extracts description content
+4. Runs filtering again using enriched text
+
+This dramatically improves:
+
+* Python detection
+* SQL detection
+* Experience parsing
+* Visa keyword parsing
 
 ---
 
 # Streamlit UI Features
 
-## Shared Global Filters
+## Global Shared Filters
 
-* Search terms
-* Remote toggle
-* Experience limit
-* Strong keyword threshold
-* Job type selection
-* Sponsorship filtering
-* Excluded companies
-* Advanced keyword configuration
+One shared configuration controls both:
+
+* LinkedIn
+* Indeed
 
 ---
 
-# Dynamic Search Terms
+# Search Terms
 
-You can:
+Supports:
 
-* Select default search terms
-* Add custom search terms
-* Combine multiple search terms
+* Multiple default search terms
+* Custom search terms
+* Dynamic add/remove
 
 Examples:
 
 * machine learning engineer
 * ai engineer
-* analytics engineer
+* ai ml engineer
 * data analyst
 * business intelligence analyst
 * python developer
@@ -175,20 +293,28 @@ Examples:
 
 ---
 
-# Filtered Results Target
+# Results Logic
 
 `RESULTS_WANTED` means:
 
-> Number of filtered jobs desired
+```text
+Desired FILTERED jobs count
+```
 
-The application keeps fetching additional raw jobs until:
+NOT raw jobs count.
+
+The application keeps fetching more jobs until:
 
 * enough filtered jobs are found
-* OR safety fetch limits are reached
+  OR
+* safety fetch limits are reached
 
-This avoids situations where:
+This prevents:
 
-* 100 raw jobs become only 5 filtered jobs
+```text
+Fetch 100 raw jobs
+→ only 4 survive filtering
+```
 
 ---
 
@@ -198,6 +324,8 @@ This avoids situations where:
 * Streamlit
 * pandas
 * python-jobspy
+* requests
+* BeautifulSoup
 
 ---
 
@@ -205,7 +333,7 @@ This avoids situations where:
 
 ```text
 .
-├── streamlit_easy_apply_app_v5.py
+├── streamlit_easy_apply_app_v7.py
 ├── requirements.txt
 ├── logo.svg
 └── README.md
@@ -215,7 +343,7 @@ This avoids situations where:
 
 # Installation
 
-## Clone Repo
+## Clone Repository
 
 ```bash
 git clone <your_repo_url>
@@ -235,18 +363,18 @@ pip install -r requirements.txt
 # Run Locally
 
 ```bash
-streamlit run streamlit_easy_apply_app_v5.py
+streamlit run streamlit_easy_apply_app_v7.py
 ```
 
 ---
 
 # Deploy to Streamlit Community Cloud
 
-## Push to GitHub
+## Upload to GitHub
 
-Upload:
+Push:
 
-* streamlit_easy_apply_app_v5.py
+* streamlit_easy_apply_app_v7.py
 * requirements.txt
 * logo.svg
 * README.md
@@ -255,40 +383,57 @@ Upload:
 
 ## Deploy
 
-1. Go to:
-   https://share.streamlit.io
-
-2. Connect GitHub repo
-
-3. Select:
+Go to:
 
 ```text
-streamlit_easy_apply_app_v5.py
+https://share.streamlit.io
 ```
 
-4. Deploy
+Then:
+
+1. Connect GitHub repository
+2. Select:
+
+   * branch
+   * app file
+3. Deploy
+
+App entrypoint:
+
+```text
+streamlit_easy_apply_app_v7.py
+```
+
+---
+
+# Example Workflow
+
+1. Select search terms
+2. Choose:
+
+   * Full-time or Contract
+   * Full-time only
+   * Contract only
+3. Set:
+
+   * experience limit
+   * keyword threshold
+4. Run LinkedIn or Indeed search
+5. Download filtered CSV results
 
 ---
 
 # Notes
 
-## LinkedIn
+## LinkedIn Limitations
 
-Uses JobSpy Easy Apply scraping.
+LinkedIn may:
 
-Some LinkedIn jobs may not expose:
+* hide descriptions
+* throttle requests
+* return incomplete metadata
 
-* job type
-* experience
-* description
-
-depending on rate limits or source limitations.
-
----
-
-## Indeed
-
-Indeed generally returns cleaner structured data compared to LinkedIn.
+The enrichment system partially fixes this.
 
 ---
 
@@ -296,8 +441,8 @@ Indeed generally returns cleaner structured data compared to LinkedIn.
 
 This project is intended for:
 
-* personal job search automation
 * educational purposes
+* personal job search automation
 
 Please respect:
 
@@ -310,16 +455,20 @@ Please respect:
 
 # Future Improvements
 
-Potential future additions:
+Potential future features:
 
-* Resume matching score
-* Automatic resume selection
-* AI-generated job fit analysis
-* Cover letter generation
-* Email alerts
-* PostgreSQL storage
-* Streamlit authentication
-* Scheduler / cron jobs
+* Resume-job semantic matching
 * ATS scoring
-* Semantic vector matching
-* OpenAI-powered ranking
+* AI ranking
+* Resume auto-selection
+* Cover-letter generation
+* PostgreSQL storage
+* Scheduled scraping
+* Email alerts
+* OpenAI-powered fit scoring
+
+---
+
+# License
+
+MIT License
