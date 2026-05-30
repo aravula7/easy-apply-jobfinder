@@ -69,8 +69,8 @@ DEFAULT_SELECTED_SEARCH_TERMS = DEFAULT_SEARCH_TERMS.copy()
 DEFAULT_LOCATION = "United States"
 DEFAULT_MAX_AGE_DAYS = 14
 DEFAULT_RESULTS_WANTED = 100
-RAW_BATCH_SIZE = 50
-MAX_RAW_FETCH_LIMIT = 500
+RAW_BATCH_SIZE = 20
+MAX_RAW_FETCH_LIMIT = 10000
 DEFAULT_FETCH_DESCRIPTION = False
 DEFAULT_ENRICH_LINKEDIN_FROM_URL = True
 DEFAULT_LINKEDIN_EASY_APPLY = True
@@ -1332,7 +1332,7 @@ def make_sidebar_config() -> dict[str, Any]:
         results_wanted = st.number_input(
             "RESULTS_WANTED",
             min_value=1,
-            max_value=100,
+            max_value=10000,
             value=DEFAULT_RESULTS_WANTED,
             step=5,
             key="global_results_wanted",
